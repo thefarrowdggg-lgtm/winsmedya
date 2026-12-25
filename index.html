@@ -457,6 +457,10 @@
 
     const q = query(tweetsCol, orderBy("createdAt", "desc"));
     onSnapshot(q, (snapshot) => {
+      setInterval(() => {
+  if (tweets.length > 0) window.refreshAllStats();
+}, 60000); // 60000 ms = 30 saniye (30 saniye için 30000 yaz)
+
       tweets = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
       renderTabs();
       renderTweets();

@@ -43,4 +43,430 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <button id="refreshBtn" onclick="window.refreshAllStats()" class="px-3.5 py-2 text-sm font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-70
+        <button id="refreshBtn" onclick="window.refreshAllStats()" class="px-3.5 py-2 text-sm font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 transition">
+          ↻ Verileri Yenile
+        </button>
+        <button id="addTweetBtn" onclick="window.openAddModal()" class="hidden px-4 py-2 text-sm font-semibold rounded-xl bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-500/20 transition">
+          + Tweet Ekle
+        </button>
+        <button id="adminBtn" onclick="window.handleAdminClick()" class="px-3.5 py-2 text-sm font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 transition">
+          🔒 Admin
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Ana İçerik -->
+  <main class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Sol Alan: Başlık Sekmeleri + Tweet Kartları -->
+    <section class="lg:col-span-8 space-y-5">
+      <div id="tabs" class="flex flex-wrap gap-2"></div>
+      <div id="tweetList" class="grid grid-cols-1 gap-4">
+        <div class="card p-10 text-center text-zinc-400">Veriler yükleniyor...</div>
+      </div>
+    </section>
+
+    <!-- Sağ Alan: Sabit İstatistik Kutusu -->
+    <aside class="lg:col-span-4">
+      <div class="sticky top-24 card p-6 space-y-5 shadow-xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold">Kampanya Özeti</h2>
+            <p class="text-xs text-zinc-400">Seçili başlığın toplam verileri</p>
+          </div>
+          <span id="activeCategoryBadge" class="text-xs px-3 py-1 rounded-full bg-sky-500/15 text-sky-400 font-semibold border border-sky-500/30">
+            Tümü
+          </span>
+        </div>
+
+        <div class="space-y-3">
+          <div class="p-4 rounded-xl bg-zinc-900 border border-zinc-800">
+            <div class="text-xs text-zinc-400 uppercase tracking-wider font-medium">Toplam Görüntülenme</div>
+            <div id="totalViews" class="text-3xl font-extrabold text-white mt-1">0</div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-zinc-900 border border-zinc-800">
+            <div class="text-xs text-zinc-400 uppercase tracking-wider font-medium">Toplam Beğeni</div>
+            <div id="totalLikes" class="text-3xl font-extrabold text-rose-400 mt-1">0</div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800">
+              <div class="text-xs text-zinc-400">Tweet Sayısı</div>
+              <div id="totalTweets" class="text-xl font-bold text-white mt-1">0</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800">
+              <div class="text-xs text-zinc-400">Etkileşim</div>
+              <div id="engagementRate" class="text-xl font-bold text-emerald-400 mt-1">%0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-zinc-800">
+          <p id="statusText" class="text-xs text-zinc-500">
+            Veritabanına bağlanılıyor...
+          </p>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- Admin Giriş Modalı -->
+  <div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm card p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Admin Girişi</h3>
+        <button onclick="window.closeAdminModal()" class="text-zinc-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <form onsubmit="window.loginAdmin(event)" class="space-y-3">
+        <div>
+          <label class="text-xs text-zinc-400">Admin Şifresi</label>
+          <input id="adminPasswordInput" type="password" placeholder="Şifreyi girin" required
+            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 font-semibold text-white text-sm transition">
+          Giriş Yap
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tweet Ekleme Modalı -->
+  <div id="addModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md card p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Yeni Tweet Ekle</h3>
+        <button onclick="window.closeAddModal()" class="text-zinc-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+
+      <form onsubmit="window.addTweet(event)" class="space-y-3">
+        <div>
+          <label class="text-xs text-zinc-400">Başlık / Reklam Adı</label>
+          <input id="inputCategory" type="text" placeholder="Örn: Reklam 1" required
+            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div>
+          <label class="text-xs text-zinc-400">X / Twitter Linki</label>
+          <input id="inputUrl" type="url" placeholder="https://x.com/kullanici/status/123456789" required
+            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-zinc-400">Görüntülenme (boş bırak)</label>
+            <input id="inputViews" type="number" min="0" placeholder="Otomatik çekilir"
+              class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="text-xs text-zinc-400">Beğeni (boş bırak)</label>
+            <input id="inputLikes" type="number" min="0" placeholder="Otomatik çekilir"
+              class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <button id="submitTweetBtn" type="submit" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 font-semibold text-white text-sm transition">
+          Firebase'e Ekle ve Veriyi Çek
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Firebase ve Uygulama Mantığı -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // === ADMİN ŞİFRESİ ===
+    const ADMIN_PASSWORD = "wins2026";
+
+    // === FIREBASE AYARLARI ===
+    const firebaseConfig = {
+      apiKey: "AIzaSyChdd-J2mmP3pO7RFJXMuxrWiRalqZbm9Q",
+      authDomain: "winsmedya-35428.firebaseapp.com",
+      projectId: "winsmedya-35428",
+      storageBucket: "winsmedya-35428.firebasestorage.app",
+      messagingSenderId: "967730030155",
+      appId: "1:967730030155:web:cac3f666a6dd87e9d90fce"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const tweetsCol = collection(db, "tweets");
+
+    let tweets = [];
+    let liveStatsCache = {};
+    let activeCategory = "Tümü";
+    let isAdmin = sessionStorage.getItem("winsmedya_admin") === "1";
+
+    function updateAdminUI() {
+      const addBtn = document.getElementById("addTweetBtn");
+      const adminBtn = document.getElementById("adminBtn");
+      if (isAdmin) {
+        addBtn.classList.remove("hidden");
+        adminBtn.textContent = "🔓 Çıkış";
+        adminBtn.classList.add("border-emerald-500/50", "text-emerald-400");
+      } else {
+        addBtn.classList.add("hidden");
+        adminBtn.textContent = "🔒 Admin";
+        adminBtn.classList.remove("border-emerald-500/50", "text-emerald-400");
+      }
+    }
+
+    function extractTweetInfo(url) {
+      if (!url) return null;
+      const m = url.match(/(?:x\.com|twitter\.com)\/([^\/]+)\/status\/(\d+)/i);
+      if (!m) return null;
+      return { username: m[1], statusId: m[2] };
+    }
+
+    async function fetchRealStats(tweet) {
+      const info = extractTweetInfo(tweet.url);
+      if (!info) return null;
+      try {
+        const res = await fetch(`https://api.fxtwitter.com/${info.username}/status/${info.statusId}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && data.tweet) {
+          const stats = {
+            views: typeof data.tweet.views === "number" ? data.tweet.views : (tweet.views || 0),
+            likes: typeof data.tweet.likes === "number" ? data.tweet.likes : (tweet.likes || 0)
+          };
+          liveStatsCache[tweet.docId] = stats;
+          return stats;
+        }
+      } catch (e) {
+        return null;
+      }
+      return null;
+    }
+
+    window.refreshAllStats = async function () {
+      const btn = document.getElementById("refreshBtn");
+      const status = document.getElementById("statusText");
+      btn.textContent = "Yükleniyor...";
+      status.textContent = "Tweet verileri güncelleniyor...";
+
+      let okCount = 0;
+      await Promise.all(tweets.map(async (t) => {
+        const res = await fetchRealStats(t);
+        if (res) okCount++;
+      }));
+
+      renderSummary();
+      renderTweets();
+      btn.textContent = "↻ Verileri Yenile";
+      status.textContent = `Canlı senkron aktif (${okCount}/${tweets.length} tweet API'den güncellendi).`;
+    };
+
+    function getCategories() {
+      const set = new Set(["Tümü", "Reklam 1", "Reklam 2", "Reklam 3"]);
+      tweets.forEach(t => { if (t.category) set.add(t.category); });
+      return Array.from(set);
+    }
+
+    function renderTabs() {
+      const container = document.getElementById("tabs");
+      container.innerHTML = "";
+      getCategories().forEach(cat => {
+        const btn = document.createElement("button");
+        btn.textContent = cat;
+        btn.className = `px-4 py-2 rounded-xl text-sm font-medium border transition ${
+          activeCategory === cat
+            ? "tab-active"
+            : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+        }`;
+        btn.onclick = () => {
+          activeCategory = cat;
+          renderTabs();
+          renderTweets();
+          renderSummary();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function getDisplayStats(t) {
+      if (liveStatsCache[t.docId]) return liveStatsCache[t.docId];
+      return { views: Number(t.views) || 0, likes: Number(t.likes) || 0 };
+    }
+
+    function renderSummary() {
+      const filtered = activeCategory === "Tümü" ? tweets : tweets.filter(t => t.category === activeCategory);
+      let totalViews = 0;
+      let totalLikes = 0;
+      filtered.forEach(t => {
+        const s = getDisplayStats(t);
+        totalViews += s.views;
+        totalLikes += s.likes;
+      });
+      const rate = totalViews > 0 ? ((totalLikes / totalViews) * 100).toFixed(2) : "0";
+
+      document.getElementById("activeCategoryBadge").textContent = activeCategory;
+      document.getElementById("totalViews").textContent = totalViews.toLocaleString("tr-TR");
+      document.getElementById("totalLikes").textContent = totalLikes.toLocaleString("tr-TR");
+      document.getElementById("totalTweets").textContent = filtered.length;
+      document.getElementById("engagementRate").textContent = `%${rate}`;
+    }
+
+    function renderTweets() {
+      const container = document.getElementById("tweetList");
+      const filtered = activeCategory === "Tümü" ? tweets : tweets.filter(t => t.category === activeCategory);
+      container.innerHTML = "";
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="card p-10 text-center text-zinc-400">
+            Bu başlıkta henüz tweet yok.
+          </div>`;
+        return;
+      }
+
+      filtered.forEach(t => {
+        const s = getDisplayStats(t);
+        const card = document.createElement("div");
+        card.className = "card p-4 tweet-embed space-y-3";
+        const embedUrl = (t.url || "").replace("x.com", "twitter.com");
+        const deleteBtnHtml = isAdmin
+          ? `<button onclick="window.deleteTweet('${t.docId}')" class="text-rose-400 hover:text-rose-300 font-medium">Sil</button>`
+          : "";
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between text-xs pb-2 border-b border-zinc-800/80">
+            <span class="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-400 font-semibold">${t.category}</span>
+            <div class="flex items-center gap-3 text-zinc-300">
+              <span>👁 ${s.views.toLocaleString("tr-TR")}</span>
+              <span>❤️ ${s.likes.toLocaleString("tr-TR")}</span>
+              ${deleteBtnHtml}
+            </div>
+          </div>
+          <blockquote class="twitter-tweet" data-theme="dark">
+            <a href="${embedUrl}">Tweet yükleniyor...</a>
+          </blockquote>
+        `;
+        container.appendChild(card);
+      });
+
+      if (window.twttr && window.twttr.widgets) {
+        window.twttr.widgets.load(container);
+      }
+    }
+
+    // Admin işlemleri
+    window.handleAdminClick = function () {
+      if (isAdmin) {
+        isAdmin = false;
+        sessionStorage.removeItem("winsmedya_admin");
+        updateAdminUI();
+        renderTweets();
+      } else {
+        document.getElementById("adminModal").classList.remove("hidden");
+        document.getElementById("adminModal").classList.add("flex");
+      }
+    };
+
+    window.closeAdminModal = function () {
+      document.getElementById("adminModal").classList.add("hidden");
+      document.getElementById("adminModal").classList.remove("flex");
+    };
+
+    window.loginAdmin = function (e) {
+      e.preventDefault();
+      const val = document.getElementById("adminPasswordInput").value;
+      if (val === ADMIN_PASSWORD) {
+        isAdmin = true;
+        sessionStorage.setItem("winsmedya_admin", "1");
+        document.getElementById("adminPasswordInput").value = "";
+        window.closeAdminModal();
+        updateAdminUI();
+        renderTweets();
+      } else {
+        alert("Hatalı şifre!");
+      }
+    };
+
+    // Modal işlemleri
+    window.openAddModal = function () {
+      document.getElementById("addModal").classList.remove("hidden");
+      document.getElementById("addModal").classList.add("flex");
+    };
+
+    window.closeAddModal = function () {
+      document.getElementById("addModal").classList.add("hidden");
+      document.getElementById("addModal").classList.remove("flex");
+    };
+
+    // Tweet Ekleme (Firebase Firestore)
+    window.addTweet = async function (e) {
+      e.preventDefault();
+      const btn = document.getElementById("submitTweetBtn");
+      btn.textContent = "Kaydediliyor...";
+      btn.disabled = true;
+
+      const category = document.getElementById("inputCategory").value.trim();
+      const url = document.getElementById("inputUrl").value.trim();
+      const viewsVal = document.getElementById("inputViews").value;
+      const likesVal = document.getElementById("inputLikes").value;
+
+      const newTweet = {
+        category,
+        url,
+        views: viewsVal ? Number(viewsVal) : 0,
+        likes: likesVal ? Number(likesVal) : 0,
+        createdAt: Date.now()
+      };
+
+      if (!viewsVal || !likesVal) {
+        const fetched = await fetchRealStats(newTweet);
+        if (fetched) {
+          newTweet.views = fetched.views;
+          newTweet.likes = fetched.likes;
+        }
+      }
+
+      try {
+        await addDoc(tweetsCol, newTweet);
+        activeCategory = category;
+        e.target.reset();
+        window.closeAddModal();
+      } catch (err) {
+        alert("Firebase kayıt hatası: " + err.message);
+      } finally {
+        btn.textContent = "Firebase'e Ekle ve Veriyi Çek";
+        btn.disabled = false;
+      }
+    };
+
+    // Tweet Silme
+    window.deleteTweet = async function (docId) {
+      if (!confirm("Bu tweeti kalıcı olarak silmek istiyor musun?")) return;
+      try {
+        await deleteDoc(doc(db, "tweets", docId));
+      } catch (err) {
+        alert("Silme hatası: " + err.message);
+      }
+    };
+
+    // Gerçek zamanlı dinleyici
+    updateAdminUI();
+    renderTabs();
+
+    const q = query(tweetsCol, orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+      tweets = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
+      renderTabs();
+      renderTweets();
+      renderSummary();
+      document.getElementById("statusText").textContent = `Firebase bağlı (${tweets.length} tweet). Güncel veriler çekiliyor...`;
+      window.refreshAllStats();
+    }, (error) => {
+      document.getElementById("statusText").textContent = "Firestore bağlantı hatası: Rules ayarında 'allow read, write: if true;' olduğundan emin ol.";
+      console.error(error);
+    });
+  </script>
+</body>
+</html>

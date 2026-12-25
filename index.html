@@ -42,9 +42,12 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button id="refreshBtn" onclick="window.refreshAllStats()" class="px-3.5 py-2 text-sm font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 transition">
           ↻ Verileri Yenile
+        </button>
+        <button id="manageCatsBtn" onclick="window.openCatModal()" class="hidden px-3.5 py-2 text-sm font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-sky-500/50 text-sky-400 transition">
+          ✎ Başlıklar
         </button>
         <button id="addTweetBtn" onclick="window.openAddModal()" class="hidden px-4 py-2 text-sm font-semibold rounded-xl bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-500/20 transition">
           + Tweet Ekle
@@ -133,6 +136,27 @@
     </div>
   </div>
 
+  <!-- Başlık Yönetimi Modalı -->
+  <div id="catModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md card p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Başlıkları Yönet</h3>
+        <button onclick="window.closeCatModal()" class="text-zinc-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+
+      <!-- Yeni Başlık Ekle -->
+      <form onsubmit="window.addCategory(event)" class="flex gap-2">
+        <input id="newCatInput" type="text" placeholder="Yeni başlık adı (Örn: Reklam 4)" required
+          class="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition">
+          Ekle
+        </button>
+      </form>
+
+      <div id="catManageList" class="space-y-2 pt-2 border-t border-zinc-800"></div>
+    </div>
+  </div>
+
   <!-- Tweet Ekleme Modalı -->
   <div id="addModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="w-full max-w-md card p-6 space-y-4">
@@ -143,9 +167,10 @@
 
       <form onsubmit="window.addTweet(event)" class="space-y-3">
         <div>
-          <label class="text-xs text-zinc-400">Başlık / Reklam Adı</label>
-          <input id="inputCategory" type="text" placeholder="Örn: Reklam 1" required
-            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+          <label class="text-xs text-zinc-400">Başlık / Reklam Seçin</label>
+          <select id="inputCategory" required
+            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-sky-500">
+          </select>
         </div>
 
         <div>
@@ -178,13 +203,11 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
-      getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy
+      getFirestore, collection, addDoc, deleteDoc, updateDoc, doc, onSnapshot, query, orderBy, writeBatch
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    // === ADMİN ŞİFRESİ ===
     const ADMIN_PASSWORD = "wins2026";
 
-    // === FIREBASE AYARLARI ===
     const firebaseConfig = {
       apiKey: "AIzaSyChdd-J2mmP3pO7RFJXMuxrWiRalqZbm9Q",
       authDomain: "winsmedya-35428.firebaseapp.com",
@@ -197,24 +220,36 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const tweetsCol = collection(db, "tweets");
+    const catsCol = collection(db, "categories");
 
     let tweets = [];
+    let categoriesDocs = []; // { docId, name, createdAt }
     let liveStatsCache = {};
     let activeCategory = "Tümü";
     let isAdmin = sessionStorage.getItem("winsmedya_admin") === "1";
 
     function updateAdminUI() {
       const addBtn = document.getElementById("addTweetBtn");
+      const catsBtn = document.getElementById("manageCatsBtn");
       const adminBtn = document.getElementById("adminBtn");
       if (isAdmin) {
         addBtn.classList.remove("hidden");
+        catsBtn.classList.remove("hidden");
         adminBtn.textContent = "🔓 Çıkış";
         adminBtn.classList.add("border-emerald-500/50", "text-emerald-400");
       } else {
         addBtn.classList.add("hidden");
+        catsBtn.classList.add("hidden");
         adminBtn.textContent = "🔒 Admin";
         adminBtn.classList.remove("border-emerald-500/50", "text-emerald-400");
       }
+    }
+
+    function getCategoryNames() {
+      const set = new Set();
+      categoriesDocs.forEach(c => { if (c.name) set.add(c.name); });
+      tweets.forEach(t => { if (t.category) set.add(t.category); });
+      return Array.from(set);
     }
 
     function extractTweetInfo(url) {
@@ -228,6 +263,377 @@
       const info = extractTweetInfo(tweet.url);
       if (!info) return null;
       try {
+        const res = await fetch(`https://api.fxtwitter.com/${info.username}/status/${info.statusId}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && data.tweet) {
+          const stats = {
+            views: typeof data.tweet.views === "number" ? data.tweet.views : (tweet.views || 0),
+            likes: typeof data.tweet.likes === "number" ? data.tweet.likes : (tweet.likes || 0)
+          };
+          liveStatsCache[tweet.docId] = stats;
+          return stats;
+        }
+      } catch (e) {
+        return null;
+      }
+      return null;
+    }
+
+    window.refreshAllStats = async function () {
+      const btn = document.getElementById("refreshBtn");
+      const status = document.getElementById("statusText");
+      btn.textContent = "Yükleniyor...";
+      status.textContent = "Tweet verileri güncelleniyor...";
+
+      let okCount = 0;
+      await Promise.all(tweets.map(async (t) => {
+        const res = await fetchRealStats(t);
+        if (res) okCount++;
+      }));
+
+      renderSummary();
+      renderTweets();
+      btn.textContent = "↻ Verileri Yenile";
+      status.textContent = `Canlı senkron aktif (${okCount}/${tweets.length} tweet güncellendi).`;
+    };
+
+    function renderTabs() {
+      const container = document.getElementById("tabs");
+      container.innerHTML = "";
+      const allTabs = ["Tümü", ...getCategoryNames()];
+      if (!allTabs.includes(activeCategory)) activeCategory = "Tümü";
+
+      allTabs.forEach(cat => {
+        const btn = document.createElement("button");
+        btn.textContent = cat;
+        btn.className = `px-4 py-2 rounded-xl text-sm font-medium border transition ${
+          activeCategory === cat
+            ? "tab-active"
+            : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+        }`;
+        btn.onclick = () => {
+          activeCategory = cat;
+          renderTabs();
+          renderTweets();
+          renderSummary();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function renderCategorySelect() {
+      const select = document.getElementById("inputCategory");
+      const names = getCategoryNames();
+      select.innerHTML = "";
+      if (names.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "Reklam 1";
+        opt.textContent = "Reklam 1";
+        select.appendChild(opt);
+      } else {
+        names.forEach(name => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          opt.textContent = name;
+          if (name === activeCategory) opt.selected = true;
+          select.appendChild(opt);
+        });
+      }
+    }
+
+    function renderCategoryManager() {
+      const list = document.getElementById("catManageList");
+      list.innerHTML = "";
+      if (categoriesDocs.length === 0) {
+        list.innerHTML = `<p class="text-xs text-zinc-400 text-center py-3">Henüz özel başlık eklenmedi.</p>`;
+        return;
+      }
+
+      categoriesDocs.forEach(cat => {
+        const count = tweets.filter(t => t.category === cat.name).length;
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 p-2.5 rounded-xl bg-zinc-900 border border-zinc-800";
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-white truncate">${cat.name}</div>
+            <div class="text-[11px] text-zinc-400">${count} tweet</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="window.renameCategory('${cat.docId}', '${cat.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sky-400">
+              Düzenle
+            </button>
+            <button onclick="window.deleteCategory('${cat.docId}', '${cat.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-rose-500/20 text-rose-400">
+              Sil
+            </button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function getDisplayStats(t) {
+      if (liveStatsCache[t.docId]) return liveStatsCache[t.docId];
+      return { views: Number(t.views) || 0, likes: Number(t.likes) || 0 };
+    }
+
+    function renderSummary() {
+      const filtered = activeCategory === "Tümü" ? tweets : tweets.filter(t => t.category === activeCategory);
+      let totalViews = 0;
+      let totalLikes = 0;
+      filtered.forEach(t => {
+        const s = getDisplayStats(t);
+        totalViews += s.views;
+        totalLikes += s.likes;
+      });
+      const rate = totalViews > 0 ? ((totalLikes / totalViews) * 100).toFixed(2) : "0";
+
+      document.getElementById("activeCategoryBadge").textContent = activeCategory;
+      document.getElementById("totalViews").textContent = totalViews.toLocaleString("tr-TR");
+      document.getElementById("totalLikes").textContent = totalLikes.toLocaleString("tr-TR");
+      document.getElementById("totalTweets").textContent = filtered.length;
+      document.getElementById("engagementRate").textContent = `%${rate}`;
+    }
+
+    function renderTweets() {
+      const container = document.getElementById("tweetList");
+      const filtered = activeCategory === "Tümü" ? tweets : tweets.filter(t => t.category === activeCategory);
+      container.innerHTML = "";
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="card p-10 text-center text-zinc-400">
+            Bu başlıkta henüz tweet yok.
+          </div>`;
+        return;
+      }
+
+      filtered.forEach(t => {
+        const s = getDisplayStats(t);
+        const card = document.createElement("div");
+        card.className = "card p-4 tweet-embed space-y-3";
+        const embedUrl = (t.url || "").replace("x.com", "twitter.com");
+        const deleteBtnHtml = isAdmin
+          ? `<button onclick="window.deleteTweet('${t.docId}')" class="text-rose-400 hover:text-rose-300 font-medium">Sil</button>`
+          : "";
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between text-xs pb-2 border-b border-zinc-800/80">
+            <span class="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-400 font-semibold">${t.category}</span>
+            <div class="flex items-center gap-3 text-zinc-300">
+              <span>👁 ${s.views.toLocaleString("tr-TR")}</span>
+              <span>❤️ ${s.likes.toLocaleString("tr-TR")}</span>
+              ${deleteBtnHtml}
+            </div>
+          </div>
+          <blockquote class="twitter-tweet" data-theme="dark">
+            <a href="${embedUrl}">Tweet yükleniyor...</a>
+          </blockquote>
+        `;
+        container.appendChild(card);
+      });
+
+      if (window.twttr && window.twttr.widgets) {
+        window.twttr.widgets.load(container);
+      }
+    }
+
+    // Admin Giriş / Çıkış
+    window.handleAdminClick = function () {
+      if (isAdmin) {
+        isAdmin = false;
+        sessionStorage.removeItem("winsmedya_admin");
+        updateAdminUI();
+        renderTweets();
+      } else {
+        document.getElementById("adminModal").classList.remove("hidden");
+        document.getElementById("adminModal").classList.add("flex");
+      }
+    };
+
+    window.closeAdminModal = function () {
+      document.getElementById("adminModal").classList.add("hidden");
+      document.getElementById("adminModal").classList.remove("flex");
+    };
+
+    window.loginAdmin = function (e) {
+      e.preventDefault();
+      const val = document.getElementById("adminPasswordInput").value;
+      if (val === ADMIN_PASSWORD) {
+        isAdmin = true;
+        sessionStorage.setItem("winsmedya_admin", "1");
+        document.getElementById("adminPasswordInput").value = "";
+        window.closeAdminModal();
+        updateAdminUI();
+        renderTweets();
+      } else {
+        alert("Hatalı şifre!");
+      }
+    };
+
+    // Başlık Yönetimi Modalları & İşlemleri
+    window.openCatModal = function () {
+      renderCategoryManager();
+      document.getElementById("catModal").classList.remove("hidden");
+      document.getElementById("catModal").classList.add("flex");
+    };
+
+    window.closeCatModal = function () {
+      document.getElementById("catModal").classList.add("hidden");
+      document.getElementById("catModal").classList.remove("flex");
+    };
+
+    window.addCategory = async function (e) {
+      e.preventDefault();
+      const input = document.getElementById("newCatInput");
+      const name = input.value.trim();
+      if (!name) return;
+      if (getCategoryNames().includes(name)) {
+        alert("Bu isimde bir başlık zaten var.");
+        return;
+      }
+      try {
+        await addDoc(catsCol, { name, createdAt: Date.now() });
+        input.value = "";
+      } catch (err) {
+        alert("Başlık ekleme hatası: " + err.message);
+      }
+    };
+
+    window.renameCategory = async function (docId, oldName) {
+      const newName = prompt(`"${oldName}" başlığının yeni adını girin:`, oldName);
+      if (!newName || newName.trim() === "" || newName.trim() === oldName) return;
+      const cleanName = newName.trim();
+      try {
+        await updateDoc(doc(db, "categories", docId), { name: cleanName });
+        const relatedTweets = tweets.filter(t => t.category === oldName);
+        if (relatedTweets.length > 0) {
+          const batch = writeBatch(db);
+          relatedTweets.forEach(t => {
+            batch.update(doc(db, "tweets", t.docId), { category: cleanName });
+          });
+          await batch.commit();
+        }
+        if (activeCategory === oldName) activeCategory = cleanName;
+      } catch (err) {
+        alert("Yeniden adlandırma hatası: " + err.message);
+      }
+    };
+
+    window.deleteCategory = async function (docId, name) {
+      const relatedTweets = tweets.filter(t => t.category === name);
+      const msg = relatedTweets.length > 0
+        ? `"${name}" başlığına bağlı ${relatedTweets.length} tweet var. Başlıkla birlikte bu tweetler de silinsin mi?`
+        : `"${name}" başlığını silmek istiyor musun?`;
+      if (!confirm(msg)) return;
+      try {
+        await deleteDoc(doc(db, "categories", docId));
+        if (relatedTweets.length > 0) {
+          const batch = writeBatch(db);
+          relatedTweets.forEach(t => batch.delete(doc(db, "tweets", t.docId)));
+          await batch.commit();
+        }
+        if (activeCategory === name) activeCategory = "Tümü";
+      } catch (err) {
+        alert("Başlık silme hatası: " + err.message);
+      }
+    };
+
+    // Tweet Ekleme / Silme
+    window.openAddModal = function () {
+      renderCategorySelect();
+      document.getElementById("addModal").classList.remove("hidden");
+      document.getElementById("addModal").classList.add("flex");
+    };
+
+    window.closeAddModal = function () {
+      document.getElementById("addModal").classList.add("hidden");
+      document.getElementById("addModal").classList.remove("flex");
+    };
+
+    window.addTweet = async function (e) {
+      e.preventDefault();
+      const btn = document.getElementById("submitTweetBtn");
+      btn.textContent = "Kaydediliyor...";
+      btn.disabled = true;
+
+      const category = document.getElementById("inputCategory").value.trim();
+      const url = document.getElementById("inputUrl").value.trim();
+      const viewsVal = document.getElementById("inputViews").value;
+      const likesVal = document.getElementById("inputLikes").value;
+
+      const newTweet = {
+        category,
+        url,
+        views: viewsVal ? Number(viewsVal) : 0,
+        likes: likesVal ? Number(likesVal) : 0,
+        createdAt: Date.now()
+      };
+
+      if (!viewsVal || !likesVal) {
+        const fetched = await fetchRealStats(newTweet);
+        if (fetched) {
+          newTweet.views = fetched.views;
+          newTweet.likes = fetched.likes;
+        }
+      }
+
+      try {
+        await addDoc(tweetsCol, newTweet);
+        if (!categoriesDocs.some(c => c.name === category)) {
+          await addDoc(catsCol, { name: category, createdAt: Date.now() });
+        }
+        activeCategory = category;
+        e.target.reset();
+        window.closeAddModal();
+      } catch (err) {
+        alert("Firebase kayıt hatası: " + err.message);
+      } finally {
+        btn.textContent = "Firebase'e Ekle ve Veriyi Çek";
+        btn.disabled = false;
+      }
+    };
+
+    window.deleteTweet = async function (docId) {
+      if (!confirm("Bu tweeti kalıcı olarak silmek istiyor musun?")) return;
+      try {
+        await deleteDoc(doc(db, "tweets", docId));
+      } catch (err) {
+        alert("Silme hatası: " + err.message);
+      }
+    };
+
+    // Gerçek zamanlı dinleyiciler
+    updateAdminUI();
+
+    onSnapshot(query(catsCol, orderBy("createdAt", "asc")), (snapshot) => {
+      categoriesDocs = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
+      renderTabs();
+      renderCategoryManager();
+      renderCategorySelect();
+    });
+
+    onSnapshot(query(tweetsCol, orderBy("createdAt", "desc")), (snapshot) => {
+      tweets = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
+      renderTabs();
+      renderTweets();
+      renderSummary();
+      renderCategoryManager();
+      document.getElementById("statusText").textContent = `Firebase bağlı (${tweets.length} tweet). Güncel veriler çekiliyor...`;
+      window.refreshAllStats();
+    }, (error) => {
+      document.getElementById("statusText").textContent = "Firestore bağlantı hatası: Rules ayarını kontrol et.";
+      console.error(error);
+    });
+
+    // 60 saniyede bir otomatik veri yenileme
+    setInterval(() => {
+      if (tweets.length > 0) window.refreshAllStats();
+    }, 60000);
+  </script>
+</body>
+</html>
+ try {
         const res = await fetch(`https://api.fxtwitter.com/${info.username}/status/${info.statusId}`);
         if (!res.ok) return null;
         const data = await res.json();
